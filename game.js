@@ -15,6 +15,175 @@
   const $gameOver = document.getElementById('gameOver');
   const $finalScore = document.getElementById('finalScore');
   const $restartBtn = document.getElementById('restartBtn');
+  // Mobile controls
+  const $mc = document.getElementById('mobileControls');
+  const $btnLeft = document.getElementById('btnLeft');
+  const $btnRight = document.getElementById('btnRight');
+  const $btnThrust = document.getElementById('btnThrust');
+  const $btnFire = document.getElementById('btnFire');
+  const $btnPause = document.getElementById('btnPause');
+  const $pauseActions = document.getElementById('pauseActions');
+  const $resumeBtn = document.getElementById('resumeBtn');
+  const $pauseRestartBtn = document.getElementById('pauseRestartBtn');
+  const $demoBtnStart = document.getElementById('demoBtnStart');
+  const $demoBtnOver = document.getElementById('demoBtnOver');
+  const $demoStartOverlay = document.getElementById('demoStartOverlay');
+  const $demoStartBtn = document.getElementById('demoStartBtn');
+  // Idle-to-demo config
+  const IDLE_TO_DEMO_MS = 12000;
+  let idleStart = 0;
+
+  // --- Audio (Web Audio API) ---
+  const SFX = (() => {
+    let ctx = null;
+    let master = null;
+    let noiseBuffer = null;
+    let muted = false;
+
+    function ensure() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 0.28;
+        master.connect(ctx.destination);
+        // Build noise buffer
+        noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+        const ch = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+    }
+
+    function setMuted(m) {
+      ensure();
+      muted = !!m;
+      if (muted) {
+        stopAll();
+        if (master) master.gain.value = 0;
+      } else {
+        if (master) master.gain.value = 0.28;
+      }
+    }
+
+    function shoot() {
+      if (muted) return;
+      ensure();
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(900, t);
+      osc.frequency.exponentialRampToValueAtTime(220, t + 0.12);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.36, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(g).connect(master);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    }
+
+    function explosion(size = 2) {
+      if (muted) return;
+      ensure();
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = false;
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.setValueAtTime(900 + size * 250, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.85, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5 + size * 0.12);
+      src.connect(lpf).connect(g).connect(master);
+      src.start(t);
+      src.stop(t + 1.2);
+    }
+
+    let thrustNode = null, thrustGain = null, thrustLPF = null;
+    function setThrust(on) {
+      if (muted) { if (thrustGain) thrustGain.gain.value = 0; return; }
+      ensure();
+      const t = ctx.currentTime;
+      if (!thrustNode) {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer; src.loop = true; src.start();
+        const lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = 700;
+        const g = ctx.createGain(); g.gain.value = 0.0;
+        src.connect(lpf).connect(g).connect(master);
+        thrustNode = src; thrustGain = g; thrustLPF = lpf;
+      }
+      const target = on ? 0.22 : 0.0001;
+      thrustGain.gain.cancelScheduledValues(t);
+      thrustGain.gain.setTargetAtTime(target, t, 0.06);
+      thrustLPF.frequency.setTargetAtTime(on ? 1200 : 600, t, 0.08);
+    }
+
+    let ufoOsc = null, ufoGain = null, ufoLFO = null, ufoLFOGain = null;
+    function setUfo(on) {
+      if (muted) { if (ufoGain) ufoGain.gain.value = 0; return; }
+      ensure();
+      const ts = ctx.currentTime;
+      if (on) {
+        if (!ufoOsc) {
+          const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 220;
+          const g = ctx.createGain(); g.gain.value = 0.0;
+          const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 2.0;
+          const lg = ctx.createGain(); lg.gain.value = 80; // vibrato depth
+          lfo.connect(lg); lg.connect(osc.frequency);
+          osc.connect(g).connect(master);
+          osc.start(); lfo.start();
+          ufoOsc = osc; ufoGain = g; ufoLFO = lfo; ufoLFOGain = lg;
+        }
+        ufoGain.gain.setTargetAtTime(0.12, ts, 0.2);
+      } else if (ufoGain) {
+        ufoGain.gain.setTargetAtTime(0.0001, ts, 0.25);
+      }
+    }
+
+    // Classic Asteroids heartbeat (two alternating beeps) with dynamic tempo
+    let beatTimer = 0, beatInterval = 0.9, beatToggle = false;
+    function setBeatInterval(sec) { beatInterval = Math.max(0.12, sec); }
+    function updateBeat(dt) {
+      if (muted) return;
+      ensure();
+      beatTimer += dt;
+      if (beatTimer >= beatInterval) {
+        beatTimer -= beatInterval;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator(); osc.type = 'square';
+        const g = ctx.createGain();
+        const freq = beatToggle ? 440 : 330; beatToggle = !beatToggle;
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.exponentialRampToValueAtTime(0.22, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        osc.connect(g).connect(master);
+        osc.start(t); osc.stop(t + 0.12);
+      }
+    }
+
+    function shieldHit() {
+      if (muted) return;
+      ensure();
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator(); osc.type = 'triangle';
+      const g = ctx.createGain();
+      osc.frequency.setValueAtTime(620, t);
+      osc.frequency.linearRampToValueAtTime(220, t + 0.14);
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(g).connect(master);
+      osc.start(t); osc.stop(t + 0.25);
+    }
+
+    function start() { ensure(); }
+    function stopAll() { try { setThrust(false); setUfo(false); } catch (_) {} }
+
+    return { start, shoot, explosion, setThrust, setUfo, setBeatInterval, updateBeat, shieldHit, stopAll, setMuted };
+  })();
 
   // Resize canvas
   function resize() {
@@ -23,6 +192,21 @@
   }
   window.addEventListener('resize', resize);
   resize();
+  // Detect touch capability and show mobile controls
+  const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  if (hasTouch && $mc) $mc.classList.remove('hidden');
+  if (hasTouch && $demoBtnStart) $demoBtnStart.classList.remove('hidden');
+  if (hasTouch && $demoBtnOver) $demoBtnOver.classList.remove('hidden');
+  if (hasTouch && $pauseActions) $pauseActions.classList.remove('hidden');
+  // Adjust help text for mobile non-play screens
+  if (hasTouch) {
+    const mv = document.getElementById('moveHelpVal'); if (mv) mv.textContent = '⟲ ⟳';
+    const tv = document.getElementById('thrustHelpVal'); if (tv) tv.textContent = '▲ button';
+    const tl = document.getElementById('thrustHelpLine'); if (tl) tl.classList.remove('hidden');
+    const sh = document.getElementById('shootHelpVal'); if (sh) sh.textContent = '● button';
+    const boostLine = document.getElementById('boostHelpLine'); if (boostLine) boostLine.classList.add('hidden');
+    const ph = document.getElementById('pauseHelpVal'); if (ph) ph.textContent = 'Pause button (II)';
+  }
 
   // Utility
   const TAU = Math.PI * 2;
@@ -47,6 +231,7 @@
   const state = {
     running: false,
     paused: false,
+    autoPlay: false,
     score: 0,
     wave: 1,
     lives: 3,
@@ -56,6 +241,7 @@
     bgStars: [],
     spawnCooldown: 0,
     difficulty: 1,
+    beatMaxThreat: 0,
   };
 
   function screenWrap(e) {
@@ -69,7 +255,7 @@
   function addScore(v) { state.score += v; $score.textContent = state.score; }
   function setWave(v) { state.wave = v; $wave.textContent = v; }
   function setLives(v) { state.lives = v; $lives.textContent = v; }
-  function setShield(p) { $shield.textContent = `${Math.round(p)}%`; }
+  function setShield(p) { $shield.textContent = `${Math.round(clamp(p, 0, 100))}%`; }
 
   // Particles
   class Particle {
@@ -209,6 +395,7 @@
       const b = new Bullet(p.x, p.y, this.angle, 500 * speedMul + this.vel.len(), this.glow, this);
       bullets.push(b);
       burst(p.x, p.y, this.glow, 6, 120, 0.2);
+      SFX.shoot();
     }
     takeDamage(d) {
       this.shield -= d;
@@ -216,6 +403,9 @@
       burst(this.pos.x, this.pos.y, this.accent, 18, 180, 0.5);
       if (this.shield <= 0) {
         this.dead = true;
+        SFX.explosion(3);
+      } else {
+        SFX.shieldHit();
       }
     }
     update(dt) {
@@ -292,13 +482,47 @@
     constructor(x, y) {
       super(x, y, SHIPS[randi(0, SHIPS.length)]);
       this.name = 'Player';
+      this.autoBrain = 0;
     }
     update(dt, inputs, bullets) {
       this.turn = 0; this.thrust = 0;
-      if (inputs.has('ArrowLeft') || inputs.has('KeyA')) this.turn = -1;
-      if (inputs.has('ArrowRight') || inputs.has('KeyD')) this.turn = 1;
-      if (inputs.has('ArrowUp') || inputs.has('KeyW')) this.thrust = inputs.has('ShiftLeft') || inputs.has('ShiftRight') ? 1.4 : 1;
-      if (inputs.has('Space')) this.shoot(bullets);
+      if (state.autoPlay) {
+        this.autoBrain -= dt;
+        // Choose nearest target among asteroids and AI ships
+        let target = null; let bestD = Infinity;
+        const consider = (arr) => {
+          for (const o of arr) {
+            const d = Math.hypot(o.pos.x - this.pos.x, o.pos.y - this.pos.y);
+            if (d < bestD) { bestD = d; target = o; }
+          }
+        };
+        consider(asteroids); consider(ais);
+        if (!target) {
+          // idle drift and occasional spin
+          this.thrust = 0.3;
+          this.turn = Math.sin(performance.now()*0.001) * 0.3;
+        } else {
+          // Predict a bit if target is moving
+          const to = target.pos.clone().sub(this.pos);
+          if (target.vel) to.add(target.vel.clone().scale(0.35));
+          const desiredAngle = Math.atan2(to.y, to.x);
+          let diff = ((desiredAngle - this.angle + Math.PI) % TAU) - Math.PI;
+          this.turn = clamp(diff * 2.2, -1, 1);
+          const dist = to.len();
+          this.thrust = clamp(1 - dist/900, 0.25, 1.2);
+          if (Math.abs(diff) < 0.18 && dist < 800) {
+            if (this.autoBrain <= 0) {
+              this.shoot(bullets, 1);
+              this.autoBrain = rand(0.08, 0.22);
+            }
+          }
+        }
+      } else {
+        if (inputs.has('ArrowLeft') || inputs.has('KeyA')) this.turn = -1;
+        if (inputs.has('ArrowRight') || inputs.has('KeyD')) this.turn = 1;
+        if (inputs.has('ArrowUp') || inputs.has('KeyW')) this.thrust = inputs.has('ShiftLeft') || inputs.has('ShiftRight') ? 1.4 : 1;
+        if (inputs.has('Space')) this.shoot(bullets);
+      }
       return super.update(dt);
     }
   }
@@ -366,41 +590,140 @@
 
   function spawnWave(w) {
     setWave(w);
-    const nAst = Math.min(6 + w, 12);
-    for (let i=0;i<nAst;i++) {
-      let x = Math.random() * canvas.width;
-      let y = Math.random() * canvas.height;
-      if (Math.hypot(x - player.pos.x, y - player.pos.y) < 180) { i--; continue; }
-      asteroids.push(new Asteroid(x, y, randi(2,4)));
+    const mobile = (typeof hasTouch !== 'undefined') ? hasTouch : false;
+    const bottomPad = mobile ? Math.max(140, canvas.height * 0.18) : 0;
+
+    // Asteroid count tuned for mobile
+    const nAst = mobile ? Math.min(4 + Math.ceil(w * 0.8), 8) : Math.min(6 + w, 12);
+    for (let i = 0; i < nAst; i++) {
+      let attempts = 0;
+      let x, y;
+      while (true) {
+        x = Math.random() * canvas.width;
+        y = Math.random() * (canvas.height - bottomPad);
+        const nearPlayer = Math.hypot(x - player.pos.x, y - player.pos.y) < 180;
+        if (!nearPlayer) break;
+        if (++attempts > 50) break;
+      }
+      asteroids.push(new Asteroid(x, y, randi(2, 4)));
     }
-    const nAI = Math.min(1 + Math.floor(w/2), 4);
-    for (let i=0;i<nAI;i++) {
+
+    // AI count tuned for mobile
+    const nAI = mobile ? Math.min(1 + Math.floor(w / 2), 2) : Math.min(1 + Math.floor(w / 2), 4);
+    for (let i = 0; i < nAI; i++) {
       let x = Math.random() * canvas.width;
-      let y = Math.random() * canvas.height;
+      let y = Math.random() * (canvas.height - bottomPad);
       ais.push(new AIShip(x, y, player));
     }
+
+    state.beatMaxThreat = asteroids.length + ais.length;
   }
 
   // Input
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyP') { togglePause(); }
+    if (e.code === 'KeyZ') { toggleDemo(); return; }
     state.inputs.add(e.code);
   });
   window.addEventListener('keyup', (e) => state.inputs.delete(e.code));
+
+  // Bind mobile control buttons to synthesize keyboard inputs
+  function bindHold(btn, code) {
+    if (!btn) return;
+    const down = (ev) => { ev.preventDefault(); state.inputs.add(code); };
+    const up = (ev) => { ev.preventDefault(); state.inputs.delete(code); };
+    btn.addEventListener('touchstart', down, { passive: false });
+    btn.addEventListener('touchend', up, { passive: false });
+    btn.addEventListener('touchcancel', up, { passive: false });
+    btn.addEventListener('pointerdown', down);
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+    btn.addEventListener('mousedown', down);
+    btn.addEventListener('mouseup', up);
+    btn.addEventListener('mouseleave', up);
+  }
+  if (hasTouch) {
+    bindHold($btnLeft, 'KeyA');
+    bindHold($btnRight, 'KeyD');
+    bindHold($btnThrust, 'KeyW');
+    bindHold($btnFire, 'Space');
+    if ($btnPause) $btnPause.addEventListener('click', () => togglePause());
+    if ($resumeBtn) $resumeBtn.addEventListener('click', () => togglePause());
+    if ($pauseRestartBtn) $pauseRestartBtn.addEventListener('click', () => { resetGame(); });
+    if ($demoBtnStart) $demoBtnStart.addEventListener('click', () => { if (!state.running) toggleDemo(); });
+    if ($demoBtnOver) $demoBtnOver.addEventListener('click', () => { if (!state.running) toggleDemo(); });
+    if ($demoStartBtn) $demoStartBtn.addEventListener('click', () => {
+      if (state.autoPlay) {
+        state.autoPlay = false;
+        SFX.setMuted(false);
+        if ($demoStartOverlay) $demoStartOverlay.classList.add('hidden');
+        resetGame();
+      }
+    });
+  }
+
+  function updateMobileUI() {
+    if (!hasTouch) return;
+    // Show pause button only during active manual play
+    const showPause = state.running && !state.paused && !state.autoPlay;
+    if ($btnPause) $btnPause.classList.toggle('hidden', !showPause);
+    // Show demo start button overlay during demo mode on mobile
+    const showDemoStart = state.autoPlay && state.running;
+    if ($demoStartOverlay) $demoStartOverlay.classList.toggle('hidden', !showDemoStart);
+  }
+
+  // Reset idle timer on any user activity while at game over screen
+  function noteActivity() {
+    if (!$gameOver.classList.contains('hidden')) idleStart = performance.now();
+  }
+  window.addEventListener('mousemove', noteActivity, { passive: true });
+  window.addEventListener('mousedown', noteActivity, { passive: true });
+  window.addEventListener('touchstart', noteActivity, { passive: true });
+  window.addEventListener('keydown', noteActivity);
+
+  function toggleDemo() {
+    // Activate only when not actively playing a manual game
+    if (!state.autoPlay) {
+      if (state.running) return; // cannot activate during manual play
+      state.autoPlay = true;
+      SFX.setMuted(true);
+      $start.classList.add('hidden');
+      $gameOver.classList.add('hidden');
+      resetGame();
+    } else {
+      // Deactivate demo and return to start screen
+      state.autoPlay = false;
+      SFX.setMuted(false);
+      SFX.stopAll();
+      state.running = false;
+      $start.classList.remove('hidden');
+      $gameOver.classList.add('hidden');
+    }
+  }
 
   function togglePause() {
     if (!state.running) return;
     state.paused = !state.paused;
     $pause.classList.toggle('hidden', !state.paused);
+    if (state.paused) {
+      SFX.setThrust(false);
+      SFX.setUfo(false);
+    }
   }
 
   // UI buttons
   $startBtn.addEventListener('click', () => {
     $start.classList.add('hidden');
+    SFX.start();
+    SFX.setMuted(false);
+    state.autoPlay = false;
     resetGame();
   });
   $restartBtn.addEventListener('click', () => {
     $gameOver.classList.add('hidden');
+    SFX.start();
+    SFX.setMuted(false);
+    state.autoPlay = false;
     resetGame();
   });
 
@@ -408,17 +731,33 @@
   let last = 0;
   function loop(t) {
     requestAnimationFrame(loop);
-    if (!state.running || state.paused) { last = t; return; }
+    if (!state.running || state.paused) {
+      // Auto-start demo from Game Over after idle
+      if (!state.running && !state.autoPlay && !$gameOver.classList.contains('hidden')) {
+        if (!idleStart) idleStart = performance.now();
+        if (performance.now() - idleStart >= IDLE_TO_DEMO_MS) {
+          toggleDemo();
+          idleStart = 0;
+        }
+      }
+      updateMobileUI();
+      last = t; return;
+    }
     const dt = Math.min((t - last) / 1000, 0.033);
     last = t;
     update(dt);
     draw();
+    updateMobileUI();
   }
   requestAnimationFrame(loop);
 
   function update(dt) {
     // Update entities
     player.update(dt, state.inputs, bullets);
+    setShield(player.shield);
+    // Continuous sounds
+    SFX.setThrust(player.thrust > 0);
+    SFX.setUfo(ais.length > 0);
     bullets = bullets.filter(b => b.update(dt));
     asteroids = asteroids.filter(a => a.update(dt));
     ais = ais.filter(a => a.update(dt, bullets));
@@ -430,6 +769,7 @@
         if (circleHit(bullets[i], asteroids[j], asteroids[j].r + bullets[i].r)) {
           const a = asteroids[j];
           burst(a.pos.x, a.pos.y, '#94a3b8', 24, 220, 0.6);
+          SFX.explosion(a.size);
           addScore(10 * a.size);
           // split
           if (a.size > 1) {
@@ -487,6 +827,7 @@
     // Clean up dead AI
     for (let i=ais.length-1;i>=0;i--) if (ais[i].dead) {
       burst(ais[i].pos.x, ais[i].pos.y, ais[i].accent, 36, 260, 0.9);
+      SFX.explosion(3);
       addScore(150);
       ais.splice(i,1);
     }
@@ -495,24 +836,39 @@
     if (player.dead) {
       setLives(state.lives-1);
       if (state.lives <= 0) {
-        gameOver();
-        return;
+        if (state.autoPlay) {
+          resetGame(); // loop demo automatically, no overlays
+          return;
+        } else {
+          gameOver();
+          return;
+        }
       } else {
         player = new Player(canvas.width/2 + rand(-40,40), canvas.height/2 + rand(-40,40));
+        setShield(100);
       }
     }
 
     // Wave progression
     const remainingThreat = asteroids.length + ais.length;
+    if (state.beatMaxThreat && remainingThreat > 0) {
+      const ratio = Math.max(0, Math.min(1, remainingThreat / state.beatMaxThreat));
+      const interval = 0.18 + 0.72 * ratio; // 0.18s..0.9s
+      SFX.setBeatInterval(interval);
+      SFX.updateBeat(dt);
+    }
     if (remainingThreat === 0) {
       spawnWave(state.wave + 1);
     }
   }
 
   function gameOver() {
+    if (state.autoPlay) { return; }
     state.running = false;
     $finalScore.textContent = state.score;
     $gameOver.classList.remove('hidden');
+    SFX.stopAll();
+    idleStart = performance.now();
   }
 
   function drawBackground() {
@@ -560,4 +916,3 @@
     ctx.strokeStyle = grad; ctx.lineWidth = 4; ctx.strokeRect(2,2,canvas.width-4, canvas.height-4);
   }
 })();
-

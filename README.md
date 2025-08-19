@@ -1,6 +1,6 @@
 # Asteroid Game
 
-A vibrant, arcade-style 2D space shooter. Fly a neon starfighter, dodge and blow up asteroids, and dogfight computer-controlled AI across escalating waves.
+A vibrant, arcade-style 2D space shooter. Fly a neon starfighter, dodge and blow up asteroids, and dogfight computer-controlled AI across escalating waves. Includes synthesized retro sound, demo/attract mode, and mobile/touch controls.
 
 ## Features
 - Fast, responsive flight with thrust/turn physics and screen wrap
@@ -8,6 +8,9 @@ A vibrant, arcade-style 2D space shooter. Fly a neon starfighter, dodge and blow
 - AI ships that chase, align, and fire at the player
 - Regenerating shields, limited lives, waves, scoring, and particle explosions
 - Neon UI with starfield, animated grid, glows, and gradient accents
+- Retro Web Audio SFX: shots, explosions, thrust, UFO hum, classic heartbeat
+- Demo/auto-play mode with idle auto-start on Game Over (attract mode)
+- Mobile/touch controls (rotate, fire, thrust, pause)
 
 ## Tech Stack
 - HTML5 Canvas for rendering
@@ -21,10 +24,16 @@ A vibrant, arcade-style 2D space shooter. Fly a neon starfighter, dodge and blow
 > If you prefer a local server, run any static server (e.g., `python -m http.server`) and open the served `index.html`.
 
 ## Controls
-- Move: `WASD` or Arrow Keys
-- Shoot: `Space`
-- Boost: `Shift`
-- Pause: `P`
+- Desktop
+  - Move: `WASD` or Arrow Keys
+  - Shoot: `Space`
+  - Boost: `Shift`
+  - Pause: `P`
+- Mobile
+  - Rotate: on-screen ⟲ ⟳ buttons (bottom-left)
+  - Fire: on-screen ● button (bottom-right)
+  - Thrust: on-screen ▲ button (bottom-right)
+  - Pause: on-screen II button (right-center)
 
 ## Gameplay
 - Destroy asteroids and enemy ships to earn points.
@@ -35,14 +44,15 @@ A vibrant, arcade-style 2D space shooter. Fly a neon starfighter, dodge and blow
 ```
 .
 ├── index.html                 # Canvas + UI overlays (Tailwind via CDN)
-├── game.js                    # Game loop, entities, physics, collisions, AI
+├── game.js                    # Game loop, entities, physics, collisions, AI, audio, mobile
 ├── IMPLEMENTATION_SUMMARY.md  # Detailed technical overview
 └── README.md                  # You are here
 ```
 
 ## Notes
 - Runs entirely client-side; no dependencies or build step.
-- Designed for desktop keyboard controls.
+- Demo mode can be toggled with `Z` from non-play screens; auto-starts after ~12s idle on Game Over.
+- Mobile spawns tune counts and avoid the bottom control zone for clarity.
 
 ## Further Reading
 - See `IMPLEMENTATION_SUMMARY.md` for architecture, design decisions, and extensibility ideas.

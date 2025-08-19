@@ -12,6 +12,11 @@
       html, body { height: 100%; }
       body { background: radial-gradient(1200px 800px at 70% 20%, #0b1020 0%, #060912 60%, #04060d 100%); }
       canvas { image-rendering: pixelated; }
+      /* Ensure mobile-specific help shows even if JS fails */
+      @media (hover: none) and (pointer: coarse) {
+        #thrustHelpLine { display: flex !important; }
+        #boostHelpLine { display: none !important; }
+      }
     </style>
   </head>
   <body class="h-full overflow-hidden text-slate-100">
@@ -50,20 +55,33 @@
             Pilot a neon starfighter. Dodge and blast asteroids, outfly AI rivals, and climb the score.
           </p>
           <div class="mt-6 grid gap-2 text-left max-w-md mx-auto text-slate-300">
-            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Move</span><span class="font-semibold">WASD / Arrows</span></div>
-            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Shoot</span><span class="font-semibold">Space</span></div>
-            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Boost</span><span class="font-semibold">Shift</span></div>
-            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Pause</span><span class="font-semibold">P</span></div>
+            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Move</span><span id="moveHelpVal" class="font-semibold">WASD / Arrows</span></div>
+            <div id="thrustHelpLine" class="hidden flex items-center gap-2">
+              <span class="w-28 text-right text-slate-400">Thrust</span>
+              <span id="thrustHelpVal" class="font-semibold">▲ button</span>
+            </div>
+            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Shoot</span><span id="shootHelpVal" class="font-semibold">Space</span></div>
+            <div id="boostHelpLine" class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Boost</span><span id="boostHelpVal" class="font-semibold">Shift</span></div>
+            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Pause</span><span id="pauseHelpVal" class="font-semibold">P</span></div>
           </div>
           <button id="startBtn" class="mt-8 relative inline-flex items-center justify-center px-8 py-3 text-base font-semibold text-slate-900 rounded-md bg-gradient-to-r from-teal-300 via-cyan-300 to-fuchsia-300 shadow-lg shadow-teal-500/20 ring-2 ring-white/10 hover:brightness-110 transition">
             Start Game
+          </button>
+          <button id="demoBtnStart" class="mt-4 hidden relative inline-flex items-center justify-center px-8 py-3 text-base font-semibold text-slate-900 rounded-md bg-gradient-to-r from-slate-300 via-zinc-300 to-neutral-300 shadow-lg shadow-white/10 ring-2 ring-white/10 hover:brightness-110 transition">
+            Demo
           </button>
         </div>
       </div>
 
       <!-- Pause Banner -->
       <div id="pause" class="hidden absolute inset-0 grid place-items-center">
-        <div class="px-6 py-3 rounded bg-slate-900/70 ring-1 ring-white/10 text-xl font-semibold">Paused</div>
+        <div class="px-6 py-3 rounded bg-slate-900/70 ring-1 ring-white/10 text-center">
+          <div class="text-xl font-semibold">Paused</div>
+          <div id="pauseActions" class="mt-4 hidden flex items-center justify-center gap-3">
+            <button id="resumeBtn" class="px-5 py-2 rounded-md bg-emerald-400/80 text-slate-900 font-semibold">Resume</button>
+            <button id="pauseRestartBtn" class="px-5 py-2 rounded-md bg-fuchsia-300/80 text-slate-900 font-semibold">Restart</button>
+          </div>
+        </div>
       </div>
 
       <!-- Game Over Screen -->
@@ -76,11 +94,36 @@
           <button id="restartBtn" class="mt-6 relative inline-flex items-center justify-center px-8 py-3 text-base font-semibold text-slate-900 rounded-md bg-gradient-to-r from-fuchsia-300 via-cyan-300 to-teal-300 shadow-lg shadow-fuchsia-500/20 ring-2 ring-white/10 hover:brightness-110 transition">
             Restart
           </button>
+          <button id="demoBtnOver" class="mt-3 hidden relative inline-flex items-center justify-center px-8 py-3 text-base font-semibold text-slate-900 rounded-md bg-gradient-to-r from-slate-300 via-zinc-300 to-neutral-300 shadow-lg shadow-white/10 ring-2 ring-white/10 hover:brightness-110 transition">
+            Demo
+          </button>
         </div>
+      </div>
+
+      <!-- Mobile Controls -->
+      <div id="mobileControls" class="hidden absolute inset-x-0 bottom-6 p-4 select-none">
+        <div class="flex w-full items-end justify-between">
+          <!-- Rotate cluster -->
+          <div class="flex gap-3 pointer-events-auto">
+            <button id="btnLeft" class="w-16 h-16 rounded-full bg-slate-800/70 ring-1 ring-white/10 text-xl font-bold">⟲</button>
+            <button id="btnRight" class="w-16 h-16 rounded-full bg-slate-800/70 ring-1 ring-white/10 text-xl font-bold">⟳</button>
+          </div>
+          <!-- Right cluster: Thrust and Fire -->
+          <div class="flex gap-3 pointer-events-auto">
+            <button id="btnFire" class="w-16 h-16 rounded-full bg-rose-500/80 ring-1 ring-white/10 text-xl font-extrabold">●</button>
+            <button id="btnThrust" class="w-16 h-16 rounded-full bg-emerald-500/80 ring-1 ring-white/10 text-xl font-extrabold">▲</button>
+          </div>
+        </div>
+      </div>
+      <!-- Pause stationary at right-center -->
+      <button id="btnPause" class="hidden absolute right-3 top-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-slate-800/70 ring-1 ring-white/10 text-base font-semibold pointer-events-auto">II</button>
+
+      <!-- Demo Start overlay (mobile) -->
+      <div id="demoStartOverlay" class="hidden absolute inset-0 grid place-items-center pointer-events-none">
+        <button id="demoStartBtn" class="pointer-events-auto inline-flex items-center justify-center px-8 py-3 text-base font-semibold text-slate-900 rounded-md bg-gradient-to-r from-teal-300 via-cyan-300 to-fuchsia-300 shadow-lg ring-2 ring-white/10">Start Game</button>
       </div>
     </div>
 
     <script src="game.js"></script>
   </body>
   </html>
-
