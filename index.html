@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Asteroid Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+      html, body { height: 100%; }
+      body { background: radial-gradient(1200px 800px at 70% 20%, #0b1020 0%, #060912 60%, #04060d 100%); }
+      canvas { image-rendering: pixelated; }
+    </style>
+  </head>
+  <body class="h-full overflow-hidden text-slate-100">
+    <div id="app" class="relative w-screen h-screen">
+      <canvas id="game" class="absolute inset-0 w-full h-full"></canvas>
+
+      <!-- HUD -->
+      <div id="hud" class="pointer-events-none absolute inset-x-0 top-0 p-4 flex items-start justify-between text-xs sm:text-sm">
+        <div class="flex gap-3 items-center">
+          <div class="px-3 py-1 rounded-md bg-slate-900/50 ring-1 ring-teal-400/40 shadow-[0_0_20px_rgba(45,212,191,0.35)]">
+            <span class="font-semibold text-teal-300">Score</span>
+            <span id="score" class="ml-2 font-bold text-teal-200">0</span>
+          </div>
+          <div class="px-3 py-1 rounded-md bg-slate-900/50 ring-1 ring-fuchsia-400/40 shadow-[0_0_20px_rgba(232,121,249,0.35)]">
+            <span class="font-semibold text-fuchsia-300">Lives</span>
+            <span id="lives" class="ml-2 font-bold text-fuchsia-200">3</span>
+          </div>
+          <div class="px-3 py-1 rounded-md bg-slate-900/50 ring-1 ring-cyan-400/40 shadow-[0_0_20px_rgba(34,211,238,0.35)]">
+            <span class="font-semibold text-cyan-300">Wave</span>
+            <span id="wave" class="ml-2 font-bold text-cyan-200">1</span>
+          </div>
+        </div>
+        <div class="px-3 py-1 rounded-md bg-slate-900/50 ring-1 ring-indigo-400/40 shadow-[0_0_20px_rgba(129,140,248,0.35)]">
+          <span class="font-semibold text-indigo-300">Shield</span>
+          <span id="shield" class="ml-2 font-bold text-indigo-200">100%</span>
+        </div>
+      </div>
+
+      <!-- Start Screen -->
+      <div id="start" class="absolute inset-0 grid place-items-center">
+        <div class="text-center select-none">
+          <h1 class="text-4xl sm:text-6xl font-extrabold" style="font-family: 'Orbitron', system-ui, sans-serif">
+            <span class="bg-clip-text text-transparent bg-gradient-to-r from-teal-300 via-cyan-300 to-fuchsia-300 drop-shadow">Asteroid Game</span>
+          </h1>
+          <p class="mt-4 text-slate-300 max-w-md mx-auto">
+            Pilot a neon starfighter. Dodge and blast asteroids, outfly AI rivals, and climb the score.
+          </p>
+          <div class="mt-6 grid gap-2 text-left max-w-md mx-auto text-slate-300">
+            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Move</span><span class="font-semibold">WASD / Arrows</span></div>
+            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Shoot</span><span class="font-semibold">Space</span></div>
+            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Boost</span><span class="font-semibold">Shift</span></div>
+            <div class="flex items-center gap-2"><span class="w-28 text-right text-slate-400">Pause</span><span class="font-semibold">P</span></div>
+          </div>
+          <button id="startBtn" class="mt-8 relative inline-flex items-center justify-center px-8 py-3 text-base font-semibold text-slate-900 rounded-md bg-gradient-to-r from-teal-300 via-cyan-300 to-fuchsia-300 shadow-lg shadow-teal-500/20 ring-2 ring-white/10 hover:brightness-110 transition">
+            Start Game
+          </button>
+        </div>
+      </div>
+
+      <!-- Pause Banner -->
+      <div id="pause" class="hidden absolute inset-0 grid place-items-center">
+        <div class="px-6 py-3 rounded bg-slate-900/70 ring-1 ring-white/10 text-xl font-semibold">Paused</div>
+      </div>
+
+      <!-- Game Over Screen -->
+      <div id="gameOver" class="hidden absolute inset-0 grid place-items-center">
+        <div class="text-center select-none">
+          <h2 class="text-3xl sm:text-5xl font-extrabold" style="font-family: 'Orbitron', system-ui, sans-serif">
+            <span class="bg-clip-text text-transparent bg-gradient-to-r from-fuchsia-300 via-rose-300 to-orange-300">Game Over</span>
+          </h2>
+          <p class="mt-2 text-slate-300">Final Score: <span id="finalScore" class="font-bold">0</span></p>
+          <button id="restartBtn" class="mt-6 relative inline-flex items-center justify-center px-8 py-3 text-base font-semibold text-slate-900 rounded-md bg-gradient-to-r from-fuchsia-300 via-cyan-300 to-teal-300 shadow-lg shadow-fuchsia-500/20 ring-2 ring-white/10 hover:brightness-110 transition">
+            Restart
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="game.js"></script>
+  </body>
+  </html>
+
